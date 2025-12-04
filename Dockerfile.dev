@@ -1,0 +1,21 @@
+# Base image with Maven + JDK
+FROM maven:3.9.6-eclipse-temurin-21
+
+# Set working directory
+WORKDIR /app
+
+# Copy only pom.xml first to cache dependencies
+COPY pom.xml .
+
+# Pre-download dependencies for faster rebuilds
+RUN mvn dependency:go-offline -B
+
+# Copy full source code
+COPY . .
+
+# Expose Spring Boot and debug ports
+EXPOSE 8001 5005
+
+# Run Spring Boot in dev mode with hot reload and remote debugging
+CMD ["mvn", "spring-boot:run", "-Dspring-boot.run.fork=false", "-Dspring-boot.run.jvmArguments=-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"]
+

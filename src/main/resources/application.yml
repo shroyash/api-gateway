@@ -4,32 +4,15 @@ server:
 spring:
   application:
     name: api-gateway
+  webflux:
+    base-path: /
 
   cloud:
     gateway:
       discovery:
         locator:
-          enabled: false   # Manual routes for now
-      routes:
-        # Healthcare Service
-        - id: healthcare-service
-          uri: lb://HEALTHCARE-SERVICE
-          predicates:
-            - Path=/healthcare/**
+          enabled: true
 
-        # Analytics Service
-        - id: analytics-service
-          uri: lb://ANALYTICS-SERVICE
-          predicates:
-            - Path=/analytics/**
-
-        # Auth Service
-        - id: auth-service
-          uri: lb://AUTH-SERVICE
-          predicates:
-            - Path=/auth/**
-
-      # Global CORS configuration
       globalcors:
         cors-configurations:
           '[/**]':
@@ -40,11 +23,96 @@ spring:
               - POST
               - PUT
               - DELETE
+              - PATCH
               - OPTIONS
             allowedHeaders: "*"
-            allow-credentials: true
+            exposedHeaders:
+              - Set-Cookie
+              - Authorization
+              - Content-Type
+            allowCredentials: true
+            maxAge: 3600
 
-# Eureka Configuration
+      routes:
+        # ------------------- Existing REST Routes -------------------
+        - id: healthcare-dashboard
+          uri: lb://HEALTHCARE-SERVICE
+          predicates:
+            - Path=/api/dashboard/**
+          filters:
+            - StripPrefix=0
+
+        - id: healthcare-appointments
+          uri: lb://HEALTHCARE-SERVICE
+          predicates:
+            - Path=/api/appointments/**
+          filters:
+            - StripPrefix=0
+
+        - id: healthcare-schedules
+          uri: lb://HEALTHCARE-SERVICE
+          predicates:
+            - Path=/api/schedules/**
+          filters:
+            - StripPrefix=0
+
+        - id: healthcare-doctor-profiles
+          uri: lb://HEALTHCARE-SERVICE
+          predicates:
+            - Path=/api/doctor-profiles/**
+          filters:
+            - StripPrefix=0
+
+        - id: healthcare-patient-profiles
+          uri: lb://HEALTHCARE-SERVICE
+          predicates:
+            - Path=/api/patient-profiles/**
+          filters:
+            - StripPrefix=0
+
+        - id: healthcare-notifications
+          uri: lb://HEALTHCARE-SERVICE
+          predicates:
+            - Path=/api/notifications/**
+          filters:
+            - StripPrefix=0
+
+        - id: analytics-service
+          uri: lb://ANALYTICS-SERVICE
+          predicates:
+            - Path=/api/analytics/**
+          filters:
+            - StripPrefix=0
+
+        - id: auth-service-public
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - StripPrefix=0
+
+        - id: auth-service-admin
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/api/admin/**
+          filters:
+            - StripPrefix=0
+
+        - id: auth-service-user
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/api/users/**
+          filters:
+            - StripPrefix=0
+
+        # ------------------- NEW WebSocket/STOMP Route -------------------
+        - id: communication-service-ws
+          uri: lb://COMMUNICATION-SERVICE
+          predicates:
+            - Path=/ws/**           # Forward all WebSocket connections
+          filters:
+            - StripPrefix=0          # Keep the /ws path for the service
+
 eureka:
   client:
     service-url:
@@ -52,26 +120,35 @@ eureka:
     register-with-eureka: true
     fetch-registry: true
     enabled: true
+    connection-timeout-seconds: 5
+    eureka-server-read-timeout-seconds: 5
   instance:
     prefer-ip-address: true
     hostname: api-gateway
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
 
-# Management endpoints for monitoring
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,gateway
+        include: health,info,gateway,metrics,prometheus
   endpoint:
     health:
       show-details: always
+    gateway:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
 
-# Logging configuration
 logging:
   level:
     root: INFO
     org.springframework.cloud.gateway: DEBUG
     org.springframework.web.reactive: DEBUG
     reactor.netty: DEBUG
+    com.example.api_gateway: DEBUG
   pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %logger{36} - %msg%n"

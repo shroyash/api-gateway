@@ -8,7 +8,7 @@ WORKDIR /app
 COPY target/api-gateway-0.0.1-SNAPSHOT.jar app.jar
 
 # Expose port
-EXPOSE 8001
+EXPOSE 8001 5005
 
-# Run the JAR
-ENTRYPOINT ["java","-jar","app.jar"]
+# Run the JAR with remote debugging enabled
+ENTRYPOINT ["java","-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005","-jar","app.jar"]
