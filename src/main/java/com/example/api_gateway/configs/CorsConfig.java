@@ -14,14 +14,21 @@ import java.util.List;
 public class CorsConfig {
 
     @Bean
-    @Order(Ordered.HIGHEST_PRECEDENCE) // THIS IS CRITICAL
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     public CorsWebFilter corsWebFilter() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of("http://localhost:3000"));
+
+        // Allow frontend origins (add all your frontend URLs)
+        config.setAllowedOrigins(List.of(
+                "http://localhost:3000",
+                "https://localhost:3000",
+                "https://192.168.18.59:3000" // <-- your laptop HTTPS frontend
+        ));
+
         config.setAllowCredentials(true);
+
         config.addAllowedMethod("*");
         config.addAllowedHeader("*");
-        config.addExposedHeader("*"); // Add this for response headers
         config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

@@ -1,14 +1,23 @@
 server:
+  address: 0.0.0.0          # Listen on all interfaces
   port: 8001
+  ssl:
+    enabled: true
+    key-store: classpath:keystore.p12
+    key-store-password: shroyash  # Replace with your password
+    key-store-type: PKCS12
+    key-alias: local
 
 spring:
   application:
     name: api-gateway
+
   webflux:
     base-path: /
 
   cloud:
     gateway:
+
       discovery:
         locator:
           enabled: true
@@ -17,7 +26,8 @@ spring:
         cors-configurations:
           '[/**]':
             allowedOrigins:
-              - "http://localhost:3000"
+              - "https://localhost:3000"
+              - "https://192.168.110.98:3000"   # LAN frontend
             allowedMethods:
               - GET
               - POST
@@ -34,7 +44,11 @@ spring:
             maxAge: 3600
 
       routes:
-        # ------------------- Existing REST Routes -------------------
+        # ============================================
+        # HEALTHCARE SERVICE ROUTES
+        # ============================================
+
+        # Dashboard
         - id: healthcare-dashboard
           uri: lb://HEALTHCARE-SERVICE
           predicates:
@@ -42,6 +56,7 @@ spring:
           filters:
             - StripPrefix=0
 
+        # Appointments
         - id: healthcare-appointments
           uri: lb://HEALTHCARE-SERVICE
           predicates:
@@ -49,6 +64,7 @@ spring:
           filters:
             - StripPrefix=0
 
+        # Schedules
         - id: healthcare-schedules
           uri: lb://HEALTHCARE-SERVICE
           predicates:
@@ -56,6 +72,7 @@ spring:
           filters:
             - StripPrefix=0
 
+        # Doctor Profiles
         - id: healthcare-doctor-profiles
           uri: lb://HEALTHCARE-SERVICE
           predicates:
@@ -63,6 +80,7 @@ spring:
           filters:
             - StripPrefix=0
 
+        # Patient Profiles
         - id: healthcare-patient-profiles
           uri: lb://HEALTHCARE-SERVICE
           predicates:
@@ -70,6 +88,7 @@ spring:
           filters:
             - StripPrefix=0
 
+        # Notifications
         - id: healthcare-notifications
           uri: lb://HEALTHCARE-SERVICE
           predicates:
@@ -77,13 +96,11 @@ spring:
           filters:
             - StripPrefix=0
 
-        - id: analytics-service
-          uri: lb://ANALYTICS-SERVICE
-          predicates:
-            - Path=/api/analytics/**
-          filters:
-            - StripPrefix=0
+        # ============================================
+        # AUTH SERVICE ROUTES
+        # ============================================
 
+        # Public Auth
         - id: auth-service-public
           uri: lb://AUTH-SERVICE
           predicates:
@@ -91,6 +108,7 @@ spring:
           filters:
             - StripPrefix=0
 
+        # Admin
         - id: auth-service-admin
           uri: lb://AUTH-SERVICE
           predicates:
@@ -98,6 +116,7 @@ spring:
           filters:
             - StripPrefix=0
 
+        # Users
         - id: auth-service-user
           uri: lb://AUTH-SERVICE
           predicates:
@@ -105,13 +124,17 @@ spring:
           filters:
             - StripPrefix=0
 
-        # ------------------- NEW WebSocket/STOMP Route -------------------
+        # ============================================
+        # COMMUNICATION SERVICE ROUTES
+        # ============================================
+
+        # WebSocket / WebRTC
         - id: communication-service-ws
           uri: lb://COMMUNICATION-SERVICE
           predicates:
-            - Path=/ws/**           # Forward all WebSocket connections
+            - Path=/ws/**
           filters:
-            - StripPrefix=0          # Keep the /ws path for the service
+            - StripPrefix=0
 
 eureka:
   client:
@@ -120,8 +143,7 @@ eureka:
     register-with-eureka: true
     fetch-registry: true
     enabled: true
-    connection-timeout-seconds: 5
-    eureka-server-read-timeout-seconds: 5
+
   instance:
     prefer-ip-address: true
     hostname: api-gateway
