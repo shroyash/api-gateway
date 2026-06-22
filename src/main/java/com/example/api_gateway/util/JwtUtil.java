@@ -9,12 +9,12 @@ import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 
 import java.security.PublicKey;
-import java.util.List;
 
 @Component
 public class JwtUtil {
 
     private static final Logger logger = LoggerFactory.getLogger(JwtUtil.class);
+
     private final PublicKey publicKey;
 
     public JwtUtil() {
@@ -28,7 +28,7 @@ public class JwtUtil {
                 .parseClaimsJws(token)
                 .getBody();
     }
-    // Extract JWT from header OR cookie
+
     public String extractToken(ServerHttpRequest request) {
         // 1. Check Authorization header
         String header = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
@@ -43,5 +43,4 @@ public class JwtUtil {
 
         return null;
     }
-
 }

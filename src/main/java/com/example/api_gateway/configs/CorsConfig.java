@@ -18,11 +18,10 @@ public class CorsConfig {
     public CorsWebFilter corsWebFilter() {
         CorsConfiguration config = new CorsConfiguration();
 
-        // Allow frontend origins (add all your frontend URLs)
         config.setAllowedOrigins(List.of(
                 "http://localhost:3000",
                 "https://localhost:3000",
-                "https://192.168.18.59:3000" // <-- your laptop HTTPS frontend
+                "https://192.168.18.59:3000"
         ));
 
         config.setAllowCredentials(true);
@@ -37,3 +36,4 @@ public class CorsConfig {
         return new CorsWebFilter(source);
     }
 }
+

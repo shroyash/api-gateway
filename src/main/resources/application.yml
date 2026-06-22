@@ -1,140 +1,126 @@
 server:
-  address: 0.0.0.0          # Listen on all interfaces
+  address: 0.0.0.0
   port: 8001
   ssl:
     enabled: true
     key-store: classpath:keystore.p12
-    key-store-password: shroyash  # Replace with your password
+    key-store-password: shroyash
     key-store-type: PKCS12
     key-alias: local
 
 spring:
   application:
     name: api-gateway
-
   webflux:
     base-path: /
-
   cloud:
     gateway:
-
       discovery:
         locator:
           enabled: true
-
-      globalcors:
-        cors-configurations:
-          '[/**]':
-            allowedOrigins:
-              - "https://localhost:3000"
-              - "https://192.168.110.98:3000"   # LAN frontend
-            allowedMethods:
-              - GET
-              - POST
-              - PUT
-              - DELETE
-              - PATCH
-              - OPTIONS
-            allowedHeaders: "*"
-            exposedHeaders:
-              - Set-Cookie
-              - Authorization
-              - Content-Type
-            allowCredentials: true
-            maxAge: 3600
-
+      httpclient:
+        ssl:
+          use-insecure-trust-manager: true
+        websocket:
+          max-frame-payload-length: 65536
+        pool:
+          type: fixed
+          max-connections: 100
       routes:
-        # ============================================
-        # HEALTHCARE SERVICE ROUTES
-        # ============================================
-
-        # Dashboard
+        # ? Healthcare Service
         - id: healthcare-dashboard
           uri: lb://HEALTHCARE-SERVICE
           predicates:
             - Path=/api/dashboard/**
-          filters:
-            - StripPrefix=0
 
-        # Appointments
         - id: healthcare-appointments
           uri: lb://HEALTHCARE-SERVICE
           predicates:
             - Path=/api/appointments/**
-          filters:
-            - StripPrefix=0
 
-        # Schedules
+        - id: healthcare-appointments-request
+          uri: lb://HEALTHCARE-SERVICE
+          predicates:
+            - Path=/api/appointment-requests/**
+
         - id: healthcare-schedules
           uri: lb://HEALTHCARE-SERVICE
           predicates:
             - Path=/api/schedules/**
-          filters:
-            - StripPrefix=0
 
-        # Doctor Profiles
         - id: healthcare-doctor-profiles
           uri: lb://HEALTHCARE-SERVICE
           predicates:
             - Path=/api/doctor-profiles/**
-          filters:
-            - StripPrefix=0
 
-        # Patient Profiles
         - id: healthcare-patient-profiles
           uri: lb://HEALTHCARE-SERVICE
           predicates:
-            - Path=/api/patient-profiles/**
-          filters:
-            - StripPrefix=0
+            - Path=/api/patient-profiles,/api/patient-profiles/**
 
-        # Notifications
         - id: healthcare-notifications
           uri: lb://HEALTHCARE-SERVICE
           predicates:
             - Path=/api/notifications/**
-          filters:
-            - StripPrefix=0
 
-        # ============================================
-        # AUTH SERVICE ROUTES
-        # ============================================
+        - id: healthcare-reports
+          uri: lb://HEALTHCARE-SERVICE
+          predicates:
+            - Path=/api/reports/**
 
-        # Public Auth
+        - id: healthcare-medicines
+          uri: lb://HEALTHCARE-SERVICE
+          predicates:
+            - Path=/api/medicines/**
+
+        # ? Healthcare Admin routes (MUST be before auth-service-admin)
+        - id: healthcare-admin-patients
+          uri: lb://HEALTHCARE-SERVICE
+          predicates:
+            - Path=/api/admin/patients,/api/admin/patients/**
+
+        - id: healthcare-admin-doctors
+          uri: lb://HEALTHCARE-SERVICE
+          predicates:
+            - Path=/api/admin/doctors,/api/admin/doctors/**
+
+        # ? Auth Service
         - id: auth-service-public
           uri: lb://AUTH-SERVICE
           predicates:
             - Path=/api/auth/**
-          filters:
-            - StripPrefix=0
 
-        # Admin
         - id: auth-service-admin
           uri: lb://AUTH-SERVICE
           predicates:
             - Path=/api/admin/**
-          filters:
-            - StripPrefix=0
 
-        # Users
         - id: auth-service-user
           uri: lb://AUTH-SERVICE
           predicates:
             - Path=/api/users/**
-          filters:
-            - StripPrefix=0
 
-        # ============================================
-        # COMMUNICATION SERVICE ROUTES
-        # ============================================
+        - id: auth-service-register
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/api/register/**
 
-        # WebSocket / WebRTC
+        # ? Payment Service
+        - id: payment-service
+          uri: lb://PAYMENT-SERVICE
+          predicates:
+            - Path=/api/payments/**
+
+        # ? Communication Service
         - id: communication-service-ws
-          uri: lb://COMMUNICATION-SERVICE
+          uri: lb:wss://COMMUNICATION-SERVICE
           predicates:
             - Path=/ws/**
-          filters:
-            - StripPrefix=0
+
+        - id: communication-service-api
+          uri: lb://COMMUNICATION-SERVICE
+          predicates:
+            - Path=/api/communication/**
 
 eureka:
   client:
@@ -143,7 +129,6 @@ eureka:
     register-with-eureka: true
     fetch-registry: true
     enabled: true
-
   instance:
     prefer-ip-address: true
     hostname: api-gateway
@@ -169,8 +154,8 @@ logging:
   level:
     root: INFO
     org.springframework.cloud.gateway: DEBUG
-    org.springframework.web.reactive: DEBUG
-    reactor.netty: DEBUG
+    org.springframework.web.reactive: INFO
+    reactor.netty: INFO
     com.example.api_gateway: DEBUG
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} - %logger{36} - %msg%n"
