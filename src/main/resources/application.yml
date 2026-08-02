@@ -13,6 +13,11 @@ spring:
     name: api-gateway
   webflux:
     base-path: /
+  kafka:
+    bootstrap-servers: kafka:9092
+    consumer:
+      group-id: api-gateway-group
+      auto-offset-reset: earliest
   cloud:
     gateway:
       discovery:
@@ -159,3 +164,8 @@ logging:
     com.example.api_gateway: DEBUG
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} - %logger{36} - %msg%n"
+
+redis:
+  host: redis
+  port: 6379
+  timeout: 2000

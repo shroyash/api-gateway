@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
@@ -21,15 +22,21 @@ public class SecurityConfig {
 
     private final JwtUtil jwtUtil;
     private final CorsWebFilter corsWebFilter;
+    private final ReactiveStringRedisTemplate redisTemplate; // ← ADD
 
-    public SecurityConfig(JwtUtil jwtUtil, CorsWebFilter corsWebFilter) {
+    public SecurityConfig(
+            JwtUtil jwtUtil,
+            CorsWebFilter corsWebFilter,
+            ReactiveStringRedisTemplate redisTemplate // ← ADD
+    ) {
         this.jwtUtil = jwtUtil;
         this.corsWebFilter = corsWebFilter;
+        this.redisTemplate = redisTemplate; // ← ADD
     }
 
     @Bean
     public AuthenticationFilter authenticationFilter() {
-        return new AuthenticationFilter(jwtUtil);
+        return new AuthenticationFilter(jwtUtil, redisTemplate); // ← ADD redisTemplate
     }
 
     @Bean

@@ -6,6 +6,7 @@ import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.security.SecurityException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -27,9 +28,11 @@ import java.util.stream.Collectors;
 public class AuthenticationFilter implements WebFilter {
 
     private final JwtUtil jwtUtil;
+    private final ReactiveStringRedisTemplate redisTemplate;
 
-    public AuthenticationFilter(JwtUtil jwtUtil) {
+    public AuthenticationFilter(JwtUtil jwtUtil, ReactiveStringRedisTemplate redisTemplate) {
         this.jwtUtil = jwtUtil;
+        this.redisTemplate = redisTemplate;
     }
 
     @Override
@@ -45,58 +48,46 @@ public class AuthenticationFilter implements WebFilter {
             return sendUnauthorized(exchange, "Authentication required - token missing");
         }
 
+        return processToken(exchange, chain, token);
+    }
+
+    private Mono<Void> processToken(ServerWebExchange exchange, WebFilterChain chain, String token) {
         try {
             Claims claims = jwtUtil.validateToken(token);
+
             String username = claims.getSubject();
             String userId = claims.get("id", String.class);
             if (userId == null) {
                 userId = username;
             }
 
-            List<String> roles = extractRoles(claims);
-
-            List<SimpleGrantedAuthority> authorities = roles.stream()
-                    .map(SimpleGrantedAuthority::new)
-                    .collect(Collectors.toUnmodifiableList());
-
-            UsernamePasswordAuthenticationToken auth =
-                    new UsernamePasswordAuthenticationToken(username, null, authorities);
-
-            exchange.getAttributes().put("user-id", userId);
-            exchange.getAttributes().put("user-roles", roles);
-            exchange.getAttributes().put("user-roles-string", String.join(",", roles));
-
             final String finalUserId = userId;
             final String finalUsername = username;
-            final String finalRoles = String.join(",", roles);
 
-            // Copy existing headers into a new mutable HttpHeaders
-            HttpHeaders newHeaders = new HttpHeaders();
-            newHeaders.addAll(exchange.getRequest().getHeaders());
-            newHeaders.set("X-User-Id", finalUserId);
-            newHeaders.set("X-Username", finalUsername);
-            newHeaders.set("X-User-Roles", finalRoles);
+            // ── tokenInvalidatedAt check via Redis ────────────────────────
+            String redisKey = "user:" + finalUserId + ":invalidatedAt";
 
-            // Use ServerHttpRequestDecorator to override getHeaders() —
-            // the only reliable way to add headers in Spring WebFlux
-            // without hitting ReadOnlyHttpHeaders
-            ServerHttpRequestDecorator mutatedRequest = new ServerHttpRequestDecorator(exchange.getRequest()) {
-                @Override
-                public HttpHeaders getHeaders() {
-                    return newHeaders;
-                }
-            };
+            return redisTemplate.opsForValue().get(redisKey)
+                    .defaultIfEmpty("")
+                    .flatMap(invalidatedAtStr -> {
 
-            ServerWebExchange mutatedExchange = exchange.mutate()
-                    .request(mutatedRequest)
-                    .build();
+                        if (!invalidatedAtStr.isEmpty()) {
+                            long invalidatedAt  = Long.parseLong(invalidatedAtStr);
+                            long tokenIssuedAt  = claims.getIssuedAt().getTime() / 1000;
 
-            log.debug("User authenticated: {} with userId: {} roles: {}", username, userId, roles);
+                            if (tokenIssuedAt < invalidatedAt) {
+                                log.warn("Suspended user attempted access: userId={}", finalUserId);
+                                return sendUnauthorized(exchange, "Account has been suspended");
+                            }
+                        }
 
-            return chain.filter(mutatedExchange)
-                    .contextWrite(ReactiveSecurityContextHolder.withSecurityContext(
-                            Mono.just(new SecurityContextImpl(auth))
-                    ));
+                        return forwardRequest(exchange, chain, claims, finalUserId, finalUsername);
+                    })
+                    .onErrorResume(ex -> {
+                        // Redis down → fail open → let request through
+                        log.error("[CRITICAL] Redis check failed — failing open: {}", ex.getMessage());
+                        return forwardRequest(exchange, chain, claims, finalUserId, finalUsername);
+                    });
 
         } catch (ExpiredJwtException e) {
             log.warn("Token expired for request: {}", exchange.getRequest().getURI());
@@ -109,6 +100,61 @@ public class AuthenticationFilter implements WebFilter {
                     e.getMessage(), e.getClass().getName(), e);
             return sendUnauthorized(exchange, "Authentication failed");
         }
+    }
+
+    private Mono<Void> forwardRequest(
+            ServerWebExchange exchange,
+            WebFilterChain chain,
+            Claims claims,
+            String userId,
+            String username
+    ) {
+        List<String> roles = extractRoles(claims);
+
+        List<SimpleGrantedAuthority> authorities = roles.stream()
+                .map(SimpleGrantedAuthority::new)
+                .collect(Collectors.toUnmodifiableList());
+
+        UsernamePasswordAuthenticationToken auth =
+                new UsernamePasswordAuthenticationToken(username, null, authorities);
+
+        exchange.getAttributes().put("user-id", userId);
+        exchange.getAttributes().put("user-roles", roles);
+        exchange.getAttributes().put("user-roles-string", String.join(",", roles));
+
+        String finalRoles = String.join(",", roles);
+
+        // copy existing headers
+        HttpHeaders newHeaders = new HttpHeaders();
+        newHeaders.addAll(exchange.getRequest().getHeaders());
+
+        // strip spoofed headers from client
+        newHeaders.remove("X-User-Id");
+        newHeaders.remove("X-Username");
+        newHeaders.remove("X-User-Roles");
+
+        // set verified values from JWT
+        newHeaders.set("X-User-Id",    userId);
+        newHeaders.set("X-Username",   username);
+        newHeaders.set("X-User-Roles", finalRoles);
+
+        ServerHttpRequestDecorator mutatedRequest = new ServerHttpRequestDecorator(exchange.getRequest()) {
+            @Override
+            public HttpHeaders getHeaders() {
+                return newHeaders;
+            }
+        };
+
+        ServerWebExchange mutatedExchange = exchange.mutate()
+                .request(mutatedRequest)
+                .build();
+
+        log.debug("User authenticated: {} userId: {} roles: {}", username, userId, roles);
+
+        return chain.filter(mutatedExchange)
+                .contextWrite(ReactiveSecurityContextHolder.withSecurityContext(
+                        Mono.just(new SecurityContextImpl(auth))
+                ));
     }
 
     private List<String> extractRoles(Claims claims) {
